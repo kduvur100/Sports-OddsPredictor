@@ -28,12 +28,18 @@ import pandas as pd
 
 from edgelab_odds.config import settings
 from edgelab_odds.db import conn_ctx, init_db, row_count
-from edgelab_odds.ingest.loader import american_to_prob, remove_vig
+from edgelab_odds.utils.odds import american_to_implied as american_to_prob, remove_vig
 
 log = logging.getLogger(__name__)
 
 # ── Stance encoding ───────────────────────────────────────────────────────────
 _STANCE_ENC = {"Orthodox": 0, "Southpaw": 1, "Switch": 2, "Open Stance": 3}
+
+# ── Weight class lookup (imported from sport registry) ────────────────────────
+# Imported lazily to avoid circular imports during early boot.
+def _weight_class_maps() -> tuple[dict[str, int], dict[str, int]]:
+    from edgelab_odds.sports.ufc import WEIGHT_CLASSES, WEIGHT_CLASS_ORD
+    return WEIGHT_CLASSES, WEIGHT_CLASS_ORD
 
 
 # ── Core transform ────────────────────────────────────────────────────────────
@@ -131,6 +137,33 @@ def _engineer(df: pd.DataFrame) -> pd.DataFrame:
     feat["rank_dif"] = (
         df["r_match_wc_rank"].fillna(np.nan) - df["b_match_wc_rank"].fillna(np.nan)
     )
+
+    # ── 6. UFC-specific: weight class ────────────────────────────────────────
+    _wc_lbs, _wc_ord = _weight_class_maps()
+    feat["weight_limit_lbs"] = df["weight_class"].map(_wc_lbs)
+    feat["weight_class_ord"] = df["weight_class"].map(_wc_ord)
+
+    # ── 6. UFC-specific: finish-rate differential ─────────────────────────────
+    # Finish rate = (KO + Sub) / total wins.  Positive → Red more likely to finish.
+    for corner, col_prefix in [("red", "red"), ("blue", "blue")]:
+        wins = df[f"{col_prefix}_wins"].fillna(0)
+        finishes = (
+            df[f"{col_prefix}_wins_ko"].fillna(0)
+            + df[f"{col_prefix}_wins_sub"].fillna(0)
+        )
+        feat[f"{corner}_finish_rate"] = np.where(wins > 0, finishes / wins, np.nan)
+
+    feat["finish_rate_dif"] = feat["red_finish_rate"] - feat["blue_finish_rate"]
+    # Drop the per-corner intermediates — only the differential goes to the model.
+    feat.drop(columns=["red_finish_rate", "blue_finish_rate"], inplace=True)
+
+    # ── 6. UFC-specific: title-fight experience differential ─────────────────
+    # Number of career title bouts Red has had minus Blue's.
+    # Fighters with big-fight experience tend to perform better under pressure.
+    feat["title_fight_exp_dif"] = (
+        df["red_total_title_bouts"].fillna(0)
+        - df["blue_total_title_bouts"].fillna(0)
+    ).astype(float)
 
     return feat
 

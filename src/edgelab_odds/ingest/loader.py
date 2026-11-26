@@ -25,26 +25,12 @@ import pandas as pd
 
 from edgelab_odds.config import settings
 from edgelab_odds.db import conn_ctx, init_db, row_count, table_exists
+from edgelab_odds.utils.odds import american_to_implied, remove_vig  # noqa: F401
 
 log = logging.getLogger(__name__)
 
-
-# ── Odds helpers ──────────────────────────────────────────────────────────────
-
-def american_to_prob(odds: float) -> float:
-    if pd.isna(odds):
-        return np.nan
-    if odds > 0:
-        return 100.0 / (odds + 100.0)
-    else:
-        return abs(odds) / (abs(odds) + 100.0)
-
-
-def remove_vig(prob_a: float, prob_b: float) -> tuple[float, float]:
-    total = prob_a + prob_b
-    if total <= 0 or np.isnan(total):
-        return np.nan, np.nan
-    return prob_a / total, prob_b / total
+# Re-export under the old name so callers don't need to change their imports.
+american_to_prob = american_to_implied
 
 
 # ── Column mapping ─────────────────────────────────────────────────────────────

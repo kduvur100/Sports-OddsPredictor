@@ -179,6 +179,16 @@ CREATE TABLE IF NOT EXISTS features (
     blue_ranked             BOOLEAN,
     rank_dif                SMALLINT, -- lower is better; red_rank - blue_rank (NULL if either unranked)
 
+    -- Win-method differentials
+    finish_rate_dif         DOUBLE,  -- (red_KO+sub)/red_wins − (blue_KO+sub)/blue_wins
+
+    -- Weight class
+    weight_class_ord        SMALLINT, -- ordinal: 1=Women's SW … 13=HW
+    weight_limit_lbs        SMALLINT, -- weight-class limit in lbs (115–265)
+
+    -- Experience
+    title_fight_exp_dif     DOUBLE,  -- red_total_title_bouts − blue_total_title_bouts
+
     -- Context flags
     title_bout              BOOLEAN,
     is_5_round              BOOLEAN,

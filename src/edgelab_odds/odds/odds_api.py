@@ -25,8 +25,17 @@ import pandas as pd
 import numpy as np
 
 from edgelab_odds.config import settings
+from edgelab_odds.utils.odds import (
+    american_to_decimal,
+    american_to_implied,
+    remove_vig,
+)
 
 log = logging.getLogger(__name__)
+
+# Alias kept so callers that do `from odds_api import no_vig_probs` still work.
+def no_vig_probs(imp_a: float, imp_b: float) -> tuple[float, float]:
+    return remove_vig(imp_a, imp_b)
 
 SPORT_KEY   = "mma_mixed_martial_arts"
 REGIONS     = "us"
@@ -36,29 +45,6 @@ ODDS_FORMAT = "american"
 SNAPSHOT_DIR = settings.project_root / "data" / "odds_snapshots"
 CACHE_FILE   = settings.project_root / "data" / "cache" / "odds_latest.json"
 CACHE_TTL_MINUTES = 30
-
-
-def american_to_decimal(odds: float) -> float:
-    if np.isnan(odds):
-        return np.nan
-    if odds > 0:
-        return (odds / 100.0) + 1.0
-    return (100.0 / abs(odds)) + 1.0
-
-
-def american_to_implied(odds: float) -> float:
-    if np.isnan(odds):
-        return np.nan
-    if odds > 0:
-        return 100.0 / (odds + 100.0)
-    return abs(odds) / (abs(odds) + 100.0)
-
-
-def no_vig_probs(imp_a: float, imp_b: float) -> tuple[float, float]:
-    total = imp_a + imp_b
-    if total <= 0 or np.isnan(total):
-        return np.nan, np.nan
-    return imp_a / total, imp_b / total
 
 
 def _cache_fresh() -> bool:

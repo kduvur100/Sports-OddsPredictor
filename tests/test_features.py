@@ -207,9 +207,11 @@ class TestSchemaIntegrity:
         "td_landed_dif", "td_pct_dif", "sub_att_dif",
         "red_ko_rate", "red_sub_rate", "red_dec_rate",
         "blue_ko_rate", "blue_sub_rate", "blue_dec_rate",
+        "finish_rate_dif",
         "red_stance_enc", "blue_stance_enc", "ortho_vs_southpaw",
         "red_ranked", "blue_ranked", "rank_dif",
         "title_bout", "is_5_round", "empty_arena",
+        "weight_class_ord", "weight_limit_lbs", "title_fight_exp_dif",
     }
 
     def test_all_expected_columns_present(self, one_fight_df):
@@ -222,3 +224,39 @@ class TestSchemaIntegrity:
         num = f.select_dtypes(include="number")
         has_inf = np.isinf(num).any().any()
         assert not has_inf, "Feature matrix contains ±inf values"
+
+
+# ── UFC-specific new features ─────────────────────────────────────────────────
+
+class TestUFCFeatures:
+    def test_weight_limit_lbs_lightweight(self, one_fight_df):
+        f = _feat(one_fight_df)
+        assert f["weight_limit_lbs"].iloc[0] == 155  # Lightweight
+
+    def test_weight_class_ord_lightweight(self, one_fight_df):
+        f = _feat(one_fight_df)
+        assert f["weight_class_ord"].iloc[0] == 9  # Lightweight ordinal
+
+    def test_finish_rate_dif_formula(self, one_fight_df):
+        f = _feat(one_fight_df)
+        # red: wins=10, ko=4, sub=2 → finish_rate=0.60
+        # blue: wins=8, ko=3, sub=1 → finish_rate=0.50
+        expected = (4 + 2) / 10 - (3 + 1) / 8
+        assert math.isclose(f["finish_rate_dif"].iloc[0], expected, rel_tol=1e-6)
+
+    def test_finish_rate_nan_for_zero_wins(self):
+        from tests.conftest import _fights_row
+        df = pd.DataFrame([_fights_row(red_wins=0, blue_wins=5)])
+        f = _feat(df)
+        assert math.isnan(f["finish_rate_dif"].iloc[0])
+
+    def test_title_fight_exp_dif(self, one_fight_df):
+        # red_total_title_bouts=1, blue=0
+        f = _feat(one_fight_df)
+        assert f["title_fight_exp_dif"].iloc[0] == 1.0
+
+    def test_weight_class_unknown_gives_nan(self):
+        from tests.conftest import _fights_row
+        df = pd.DataFrame([_fights_row(weight_class="Unknown Division")])
+        f = _feat(df)
+        assert math.isnan(f["weight_limit_lbs"].iloc[0]) or f["weight_limit_lbs"].iloc[0] is None or pd.isna(f["weight_limit_lbs"].iloc[0])

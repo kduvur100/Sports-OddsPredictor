@@ -71,6 +71,9 @@ def _fights_row(
         empty_arena=False,
         r_match_wc_rank=5.0,
         b_match_wc_rank=np.nan,
+        weight_class="Lightweight",
+        red_total_title_bouts=1,
+        blue_total_title_bouts=0,
     )
     defaults.update(kwargs)
     return defaults

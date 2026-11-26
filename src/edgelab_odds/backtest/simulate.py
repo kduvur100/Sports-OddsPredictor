@@ -32,26 +32,21 @@ import pandas as pd
 
 from edgelab_odds.config import settings
 from edgelab_odds.db import conn_ctx, init_db
+from edgelab_odds.utils.odds import american_to_decimal, kelly_fraction, half_kelly
 
 log = logging.getLogger(__name__)
 
 Strategy = Literal["flat", "kelly", "fractional_kelly"]
 
-# ── Kelly helpers ─────────────────────────────────────────────────────────────
+# ── Private shims (kept so tests that import _american_to_decimal still pass) ─
 
 def _american_to_decimal(american: float) -> float:
-    """Convert American moneyline odds to decimal (European) format."""
-    if np.isnan(american):
-        return np.nan
-    if american > 0:
-        return american / 100.0 + 1.0
-    else:
-        return 100.0 / abs(american) + 1.0
+    return american_to_decimal(american)
 
 
 def _kelly_fraction(prob_win: float, decimal_odds: float) -> float:
     """Full Kelly fraction f* = (p*b - q) / b, clamped to [0, 0.25]."""
-    if np.isnan(decimal_odds) or decimal_odds <= 1.0:
+    if decimal_odds <= 1.0:
         return 0.0
     b = decimal_odds - 1.0
     q = 1.0 - prob_win
