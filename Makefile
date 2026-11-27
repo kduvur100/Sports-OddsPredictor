@@ -74,7 +74,7 @@ clv:
 	$(PYTHON) -m edgelab_odds.backtest.clv
 
 # Full pipeline in one shot (requires ufc-master.csv in data/)
-pipeline: ingest features train predict backtest
+pipeline: ingest features train predict-all backtest
 	@echo "✓ Full pipeline complete"
 
 # ── Servers ────────────────────────────────────────────────────────────────────

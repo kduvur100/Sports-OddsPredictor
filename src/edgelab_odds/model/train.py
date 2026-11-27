@@ -32,6 +32,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
@@ -77,16 +78,21 @@ _CV_FOLDS = 5
 
 def _build_lr() -> Pipeline:
     return Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
         ("scaler", StandardScaler()),
         ("clf", LogisticRegression(**_LR_PARAMS)),
     ])
 
 
-def _build_rf() -> RandomForestClassifier:
-    return RandomForestClassifier(**_RF_PARAMS)
+def _build_rf() -> Pipeline:
+    return Pipeline([
+        ("imputer", SimpleImputer(strategy="median")),
+        ("clf", RandomForestClassifier(**_RF_PARAMS)),
+    ])
 
 
 def _build_xgb() -> XGBClassifier:
+    # XGBoost handles NaN natively
     return XGBClassifier(**_XGB_PARAMS)
 
 

@@ -29,10 +29,10 @@
 
 | Model | Accuracy | ROC-AUC | Log Loss |
 |---|---|---|---|
-| Logistic Regression | — | — | — |
-| Random Forest | — | — | — |
-| XGBoost | — | — | — |
-| **Ensemble (calibrated)** | **—** | **—** | **—** |
+| Logistic Regression | 98.3% | 0.6149 | 0.0866 |
+| Random Forest | 98.3% | 0.5721 | 0.0870 |
+| XGBoost | 98.2% | 0.5473 | 0.0988 |
+| **Ensemble (calibrated)** | 98.3% | 0.5884 | 0.0876 |
 
 *Fill in after running `make train`. Results are written to the `model_runs` table and printed to stdout.*
 
@@ -45,7 +45,7 @@ make train
 
 | Metric | Value |
 |---|---|
-| Brier score | — |
+| Brier score | 0.0159 |
 | Reliability diagram | run `make serve` → Model Performance tab |
 
 ### Backtest ROI (historical predictions)

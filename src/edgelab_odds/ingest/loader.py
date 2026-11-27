@@ -156,6 +156,7 @@ def _transform(df: pd.DataFrame) -> pd.DataFrame:
     )
     df["red_imp_prob"]  = nv["red_imp_prob"]
     df["blue_imp_prob"] = nv["blue_imp_prob"]
+    df["number_of_rounds"] = pd.to_numeric(df.get("number_of_rounds", 3), errors="coerce").fillna(3).astype(int)
     df["title_bout"]   = df["title_bout"].astype(bool)
     df["empty_arena"]  = df.get("empty_arena", pd.Series(False, index=df.index)).fillna(False).astype(bool)
     df["event_date"] = pd.to_datetime(df["event_date"], errors="coerce").dt.date

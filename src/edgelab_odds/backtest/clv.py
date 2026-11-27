@@ -101,7 +101,7 @@ def clv_report(run_id: str | None = None) -> pd.DataFrame:
     pd.DataFrame
         One row per fight with CLV columns appended.
     """
-    with conn_ctx(read_only=True) as conn:
+    with conn_ctx() as conn:
         init_db(conn)
 
         if run_id is None:
@@ -167,7 +167,7 @@ def clv_report(run_id: str | None = None) -> pd.DataFrame:
 
 def print_summary(run_id: str | None = None) -> None:
     """Print a human-readable CLV summary to stdout."""
-    with conn_ctx(read_only=True) as conn:
+    with conn_ctx() as conn:
         init_db(conn)
         if run_id is None:
             row = conn.execute(
