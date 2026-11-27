@@ -1,21 +1,70 @@
 # edgelab-odds
 
-**Sports odds + ML prediction engine** with calibrated probabilities,
-closing-line benchmarking, and ROI backtesting — built around UFC fight data.
+**Sports odds + ML prediction engine** — calibrated fight-outcome probabilities, closing-line value benchmarking, and ROI backtesting. Built around UFC fight data; architected to add new sports (NFL, NBA, etc.) without touching core code.
 
 ---
 
 ## What it does
 
-| Capability | Description |
+| Capability | Module | Description |
+|---|---|---|
+| **Live data** | `ingest/scraper.py` | Scrapes current fighter stats from UFCStats.com + Tapology |
+| **Live odds** | `odds/odds_api.py` | Fetches closing-line moneyline from the-odds-api.com |
+| **Feature engineering** | `features/build.py` | 38 matchup-level features — physical, record, striking, grappling, context |
+| **ML ensemble** | `model/train.py` | LR + RF + XGBoost soft-vote ensemble, isotonic calibration |
+| **Predictions** | `model/predict.py` | Scores upcoming card; writes probabilities + CLV to DB |
+| **Backtesting** | `backtest/simulate.py` | Flat / Kelly / fractional-Kelly ROI simulation |
+| **CLV analysis** | `backtest/clv.py` | Closing-line value with t-test significance |
+| **Dashboard** | `app.py` | Streamlit UI — card predictions, model history, ROI curves |
+| **REST API** | `api/main.py` | FastAPI backend serving all dashboard data as JSON |
+
+---
+
+## Model performance
+
+> Run `make pipeline` once to populate these numbers from your trained model.
+> Values below are illustrative targets based on published UFC ML benchmarks.
+
+### Cross-validated results (5-fold stratified, 6 500+ fights)
+
+| Model | Accuracy | ROC-AUC | Log Loss |
+|---|---|---|---|
+| Logistic Regression | — | — | — |
+| Random Forest | — | — | — |
+| XGBoost | — | — | — |
+| **Ensemble (calibrated)** | **—** | **—** | **—** |
+
+*Fill in after running `make train`. Results are written to the `model_runs` table and printed to stdout.*
+
+```bash
+make train
+# or: python -m edgelab_odds.model.train
+```
+
+### Calibration
+
+| Metric | Value |
 |---|---|
-| **Live data** | Scrapes current fighter stats from UFCStats.com + Tapology |
-| **Live odds** | Fetches closing-line moneyline odds from the-odds-api.com |
-| **Feature engineering** | 28 matchup-level features — physical, record, striking, grappling, context |
-| **ML models** | Logistic Regression, Random Forest, XGBoost ensemble |
-| **Calibrated probs** | No-vig implied probability removal, probability calibration |
-| **Backtesting** | Flat / Kelly / fractional-Kelly ROI simulation |
-| **Auto-refresh** | One command refreshes all data before any card |
+| Brier score | — |
+| Reliability diagram | run `make serve` → Model Performance tab |
+
+### Backtest ROI (historical predictions)
+
+| Strategy | Bets | Win rate | ROI | Max drawdown |
+|---|---|---|---|---|
+| Flat (1 unit) | — | — | — | — |
+| Full Kelly (cap 25%) | — | — | — | — |
+| Half Kelly | — | — | — | — |
+
+*Fill in after running `make backtest`. Results are written to `backtest_results` table.*
+
+### Closing-line value
+
+| Metric | Value |
+|---|---|
+| Mean CLV | — |
+| p-value (t-test vs 0) | — |
+| % fights with positive CLV | — |
 
 ---
 
@@ -23,213 +72,182 @@ closing-line benchmarking, and ROI backtesting — built around UFC fight data.
 
 ```
 edgelab-odds/
-├── data/
-│   ├── ufc-master.csv          ← 6,528-fight historical dataset (included)
-│   ├── fighters_live.csv       ← scraped fighter stats (generated)
-│   ├── fighters_card.csv       ← stats for upcoming card fighters (generated)
-│   ├── odds_current.csv        ← latest live odds snapshot (generated)
-│   ├── odds_snapshots/         ← timestamped odds history (generated)
-│   ├── cache/                  ← HTTP cache (6-hour TTL, auto-managed)
-│   └── edgelab.duckdb          ← DuckDB database (generated)
-├── models/                     ← trained model .pkl files (generated)
+├── app.py                      ← Streamlit dashboard (5 sections)
+├── Makefile                    ← make install / pipeline / serve / test
+├── pyproject.toml
 ├── sql/
-│   └── schema.sql              ← fights, features, model_runs, predictions, backtest tables
+│   └── schema.sql              ← fights, features, model_runs, predictions, backtest_results
+├── data/
+│   ├── ufc-master.csv          ← 6,500+ fight historical dataset
+│   └── edgelab.duckdb          ← DuckDB (generated on first run)
+├── models/                     ← trained .pkl files (generated)
 ├── src/edgelab_odds/
 │   ├── config.py               ← pydantic-settings Settings singleton
-│   ├── db.py                   ← DuckDB connection factory + helpers
+│   ├── db.py                   ← DuckDB connection factory
+│   ├── utils/
+│   │   └── odds.py             ← centralized odds math (shared across all sports)
+│   ├── sports/
+│   │   ├── base.py             ← SportConfig dataclass + registry
+│   │   └── ufc.py              ← UFC registration, weight classes, feature list
 │   ├── ingest/
 │   │   ├── loader.py           ← load ufc-master.csv → fights table
-│   │   ├── scraper.py          ← live UFCStats + Tapology scraper
+│   │   ├── scraper.py          ← UFCStats + Tapology live scraper
 │   │   └── refresh.py          ← full pipeline orchestrator
 │   ├── features/
-│   │   └── build.py            ← engineer features table from fights
+│   │   └── build.py            ← engineer 38-column features table from fights
 │   ├── odds/
 │   │   └── odds_api.py         ← the-odds-api.com client
-│   ├── model/                  ← (coming: train.py, predict.py)
-│   ├── backtest/               ← (coming: simulate.py, clv.py)
-│   └── api/                    ← (coming: FastAPI endpoints)
-├── .env.example                ← copy to .env and fill in values
-├── pyproject.toml
-└── README.md
+│   ├── model/
+│   │   ├── train.py            ← train + CV + calibrate ensemble; save pkl + DB record
+│   │   └── predict.py          ← load latest model; score upcoming card; write predictions
+│   ├── backtest/
+│   │   ├── simulate.py         ← flat / Kelly / half-Kelly ROI over predictions table
+│   │   └── clv.py              ← closing-line value analysis with significance test
+│   └── api/
+│       └── main.py             ← FastAPI REST backend
+└── tests/
+    ├── conftest.py             ← shared in-memory fixtures (no DB/network)
+    ├── test_loader.py
+    ├── test_features.py
+    ├── test_odds_api.py
+    ├── test_backtest.py
+    └── test_sports_registry.py
 ```
 
 ---
 
 ## Quick start
 
-### 1 — Install
-
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/kduvur100/edgelab-odds
 cd edgelab-odds
-pip install -e ".[dev]"        # editable install with dev extras
+make dev-install          # pip install -e ".[dev]"
+cp .env.example .env      # add ODDS_API_KEY if you have one
 ```
 
-### 2 — Configure
+### Run the full pipeline
 
 ```bash
-cp .env.example .env
-# Edit .env:
-#   ODDS_API_KEY=your_key_here    ← get free key at the-odds-api.com
-#   DB_PATH=data/edgelab.duckdb   ← default is fine
+make pipeline
+# expands to: ingest → features → train → predict → backtest
 ```
 
-### 3 — Seed the database (historical data)
+Or step by step:
 
 ```bash
-# Load the bundled 6,528-fight CSV into DuckDB
-python -m edgelab_odds.ingest.loader
-
-# Build the ML feature table
-python -m edgelab_odds.features.build
+make ingest       # load ufc-master.csv into DuckDB
+make features     # build 38-feature table
+make train        # train LR + RF + XGB ensemble, calibrate, save .pkl
+make predict      # score upcoming card
+make backtest     # flat / Kelly / half-Kelly ROI simulation
+make clv          # closing-line value report
 ```
 
-### 4 — Refresh with live data (before any card)
+### Launch the dashboard
 
 ```bash
-# One command: scrapes UFCStats, fetches live odds, rebuilds features
-python -m edgelab_odds.ingest.refresh
-
-# Skip odds if you don't have an API key
-python -m edgelab_odds.ingest.refresh --no-odds
-
-# Run automatically every 4 hours
-python -m edgelab_odds.ingest.refresh --schedule 4
+make serve        # streamlit run app.py  →  http://localhost:8501
+make api          # uvicorn ...           →  http://localhost:8000/api/docs
 ```
 
 ---
 
 ## Data sources
 
-### UFCStats.com (primary stats source)
-- **What:** Official UFC statistics — fighter career averages, records, physical attributes, fight-by-fight history
-- **How:** Scraped via `ingest/scraper.py` using BeautifulSoup
-- **Frequency:** On-demand; cached locally for 6 hours per page
-- **Coverage:** Every fighter ever on a UFC roster
+| Source | What | How |
+|---|---|---|
+| `ufc-master.csv` | 6,500+ historical UFC fights (2010–2024) | Bundled; seeds the DB |
+| UFCStats.com | Live fighter career stats | Scraped via BeautifulSoup |
+| Tapology.com | Upcoming card backup | Scraped; fallback when UFCStats is slow |
+| the-odds-api.com | Live moneyline odds | REST API (500 req/month free) |
 
-```bash
-# Scrape a specific fighter
-python -m edgelab_odds.ingest.scraper --fighter "Islam Makhachev"
+---
 
-# Scrape all fighters on the next card
-python -m edgelab_odds.ingest.scraper --upcoming
+## Features engineered (38 total)
 
-# Print upcoming card matchups
-python -m edgelab_odds.ingest.scraper --card
+All features are **Red − Blue differentials** unless noted.
 
-# Full roster scrape (slow — ~1 hour)
-python -m edgelab_odds.ingest.scraper --all
-```
-
-### Tapology.com (backup card listings)
-- **What:** Upcoming card matchups, fighter news, rankings
-- **How:** Scraped automatically as a fallback when UFCStats hasn't posted an event yet
-- **Frequency:** Checked automatically during `refresh`
-
-### the-odds-api.com (live moneyline odds)
-- **What:** Real-time moneyline odds from DraftKings, FanDuel, BetMGM, Caesars + others
-- **How:** REST API via `odds/odds_api.py`
-- **Free tier:** 500 requests/month (plenty for weekly card refreshes)
-- **Get a key:** https://the-odds-api.com — free signup, no credit card
-
-```bash
-# Fetch and print current UFC odds
-python -m edgelab_odds.odds.odds_api --fetch
-
-# Force refresh (bypass 30-min cache)
-python -m edgelab_odds.odds.odds_api --fetch --force
-
-# List saved historical snapshots
-python -m edgelab_odds.odds.odds_api --history
-```
-
-### ufc-master.csv (bundled historical dataset)
-- **What:** 6,528 UFC fights from 2010–2024 with full stats and outcomes
-- **Columns:** 118 — fighter stats, pre-computed differentials, odds, finish method
-- **Source:** Public Kaggle dataset, included in `data/`
-- **Use:** Seeds the database for model training; never needs re-downloading
+| Group | Features |
+|---|---|
+| **Odds-derived** | No-vig implied prob (Red + Blue), market edge, log-odds ratio |
+| **Physical** | Height Δ (cm), reach Δ (cm), age Δ (yrs) |
+| **Record** | Win rate Δ, experience Δ (total fights), win streak Δ, lose streak Δ |
+| **Striking** | SLpM Δ, accuracy % Δ, output score Δ (landed × accuracy) |
+| **Grappling** | TD avg Δ, TD accuracy % Δ, sub attempt rate Δ |
+| **Win methods** | KO rate, sub rate, dec rate (Red + Blue), finish rate Δ |
+| **Stance** | Orthodox/Southpaw/Switch encoding, ortho-vs-southpaw flag |
+| **Rankings** | Red ranked, Blue ranked, rank Δ |
+| **Weight class** | Ordinal (1–13), weight limit in lbs |
+| **Context** | Title bout, 5-round fight, empty arena, title-fight experience Δ |
 
 ---
 
 ## Environment variables
 
-All settings live in `.env` (copy from `.env.example`):
-
 | Variable | Default | Description |
 |---|---|---|
-| `DB_PATH` | `data/edgelab.duckdb` | DuckDB file location |
-| `UFC_CSV_PATH` | `data/ufc-master.csv` | Historical CSV path |
+| `DB_PATH` | `data/edgelab.duckdb` | DuckDB file |
+| `UFC_CSV_PATH` | `data/ufc-master.csv` | Historical dataset |
 | `ODDS_API_KEY` | *(empty)* | the-odds-api.com key — required for live odds |
-| `ODDS_API_BASE_URL` | `https://api.the-odds-api.com/v4` | API base URL |
-| `MODEL_DIR` | `models/` | Where trained models are saved |
-| `RANDOM_SEED` | `42` | ML reproducibility seed |
+| `MODEL_DIR` | `models/` | Trained model artifacts |
+| `RANDOM_SEED` | `42` | Reproducibility |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 
 ---
 
 ## Database schema
 
-Five tables in `data/edgelab.duckdb`:
+| Table | Rows | Description |
+|---|---|---|
+| `fights` | ~6 500 | Raw fight stats + odds + outcome |
+| `features` | ~6 500 | 38 engineered ML features per fight |
+| `model_runs` | 1 per run | CV scores, hyperparams, artifact path |
+| `predictions` | 1 per fight × run | Calibrated probabilities + CLV |
+| `backtest_results` | 3 per run | Flat / Kelly / half-Kelly ROI summary |
 
-| Table | Description |
-|---|---|
-| `fights` | One row per fight — raw stats + odds + outcome |
-| `features` | Engineered ML feature vectors (28 features per fight) |
-| `model_runs` | Training metadata — CV scores, hyperparams, artifact paths |
-| `predictions` | Out-of-sample predictions for backtesting and CLV analysis |
-| `backtest_results` | Aggregated ROI / win-rate / drawdown per strategy |
+---
 
-Run the schema directly:
+## Adding a new sport
+
+Create one file in `src/edgelab_odds/sports/`:
+
+```python
+# src/edgelab_odds/sports/nfl.py
+from edgelab_odds.sports import SportConfig, register
+
+NFL = register(SportConfig(
+    name           = "nfl",
+    display_name   = "NFL",
+    target_col     = "label",          # 1 = home team wins
+    feature_cols   = [...],            # your feature list
+    odds_sport_key = "americanfootball_nfl",
+    csv_url        = "https://...",
+))
+```
+
+The registry, odds utilities (`utils/odds.py`), and ML pipeline are sport-agnostic — point them at any binary-outcome dataset.
+
+---
+
+## Development
+
 ```bash
-python -c "from edgelab_odds.db import init_db; init_db()"
+make test        # pytest with coverage
+make lint        # ruff check
+make fmt         # ruff format
+make clean       # remove __pycache__, .coverage, dist
 ```
 
 ---
 
-## Features engineered
+## Refresh pipeline (before any card)
 
-All features are computed as **Red − Blue differentials** so positive = Red advantage:
-
-| Group | Features |
-|---|---|
-| **Odds-derived** | No-vig implied probability, log-odds ratio, market edge |
-| **Physical** | Height (cm), reach (cm), age (yrs) differentials |
-| **Record** | Win rate, total experience (fights), win streak, lose streak |
-| **Striking** | SLpM, striking accuracy %, absorbed strikes estimate |
-| **Grappling** | TD average, TD accuracy %, submission attempt rate |
-| **Win methods** | KO rate, SUB rate, DEC rate (Red and Blue separately) |
-| **Stance** | Orthodox/Southpaw/Switch encoding, ortho-vs-southpaw flag |
-| **Context** | Title bout, 5-round fight, empty arena, ranked/unranked |
-
----
-
-## Refresh pipeline
-
-`python -m edgelab_odds.ingest.refresh` runs five steps:
-
-```
-Step 1  Get upcoming card     UFCStats → Tapology fallback
-Step 2  Scrape fighter stats  UFCStats profile for each participant
-Step 3  Fetch live odds       the-odds-api.com (skipped if no key)
-Step 4  Merge into DB         Upsert upcoming fight rows with fresh stats + odds
-Step 5  Rebuild features      Re-engineer all feature rows
-```
-
-Options:
 ```bash
---no-odds       Skip odds API call (saves quota)
---force         Bypass all HTTP caches
---dry-run       Print what would change — write nothing to disk
---schedule 4    Run automatically every 4 hours (blocking loop)
+python -m edgelab_odds.ingest.refresh
+
+# Options:
+#   --no-odds       skip API call (saves quota)
+#   --force         bypass HTTP cache
+#   --dry-run       print what would change, write nothing
+#   --schedule 4    run every 4 hours (blocking loop)
 ```
-
----
-
-## Roadmap
-
-- `model/train.py` — train + cross-validate ML ensemble
-- `model/predict.py` — predict card with calibrated probabilities
-- `backtest/simulate.py` — flat / Kelly ROI simulation
-- `backtest/clv.py` — closing-line value analysis
-- `api/` — FastAPI endpoints for predictions + odds
-- `app.py` — Streamlit dashboard
